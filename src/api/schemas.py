@@ -34,3 +34,17 @@ class SearchResult(BaseModel):
     content: str
     page_number: int
     similarity: float
+
+
+class ChatRequest(BaseModel):
+
+    question: str = Field(
+        min_length=1,
+        max_length=4000
+    )
+
+
+class ChatResponse(BaseModel):
+
+    answer: str
+    tools_used: list[str]

@@ -26,6 +26,10 @@ from src.database.models import Document
 from src.ingestion.pipeline import ingest_pdf
 from src.retrieval.retriever import search_documents
 
+from langgraph.errors import GraphRecursionError
+
+from src.agents.agent import run_agent
+from src.api.schemas import ChatRequest, ChatResponse
 
 router = APIRouter()
 
@@ -130,3 +134,19 @@ def semantic_search(
         query=request.query,
         top_k=request.top_k
     )
+
+@router.post(
+    "/chat",
+    response_model=ChatResponse
+)
+def chat(request: ChatRequest):
+
+    try:
+        return run_agent(request.question)
+
+    except GraphRecursionError as e:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Agent execution limit reached"
+        ) from e
