@@ -66,7 +66,7 @@ with st.sidebar:
     if st.button(
         "Process document",
         disabled=uploaded_file is None,
-        use_container_width=True
+        width="stretch"
     ):
 
         try:

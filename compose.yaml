@@ -1,14 +1,86 @@
 services:
+
   db:
     image: pgvector/pgvector:pg17
     container_name: research-db
     restart: unless-stopped
-    env_file:
-      - .env
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+
     ports:
       - "127.0.0.1:5432:5432"
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    image: scientific-document-intelligence:local
+    restart: unless-stopped
+
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4.1-mini}
+      HF_HOME: /app/model_cache
+
+    command: >
+      sh -c "python -m src.database.init_db &&
+      uvicorn src.main:app --host 0.0.0.0 --port 8000"
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - model_cache:/app/model_cache
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  frontend:
+    image: scientific-document-intelligence:local
+    build: .
+    restart: unless-stopped
+
+    environment:
+      API_URL: http://backend:8000
+
+    command: >
+      streamlit run frontend/app.py
+      --server.address=0.0.0.0
+      --server.port=8501
+      --server.headless=true
+
+    ports:
+      - "127.0.0.1:8501:8501"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  model_cache:
